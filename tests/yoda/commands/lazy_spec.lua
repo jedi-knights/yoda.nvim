@@ -66,9 +66,16 @@ describe("commands.lazy", function()
 
     it("sets a descriptive help string on each command", function()
       -- Assert
+      -- Neovim 0.13 moved a user command's description out of `definition`
+      -- (now "" for a Lua-callback command) into a dedicated `desc` field.
+      -- Read whichever the running build populates so this holds on 0.11-0.13.
+      local function description(cmd)
+        return cmd.desc ~= nil and cmd.desc ~= "" and cmd.desc or cmd.definition
+      end
+
       local commands = vim.api.nvim_get_commands({})
-      assert.matches("Debug", commands.YodaDebugLazy.definition)
-      assert.matches("Clean", commands.YodaCleanLazy.definition)
+      assert.matches("Debug", description(commands.YodaDebugLazy))
+      assert.matches("Clean", description(commands.YodaCleanLazy))
     end)
   end)
 

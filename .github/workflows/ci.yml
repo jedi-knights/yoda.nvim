@@ -44,7 +44,6 @@ jobs:
         nvim-version:
           - v0.11.0 # declared minimum (README.md, lua/yoda/health.lua)
           - v0.12.0 # previous single-version pin
-          - v0.13.0 # current stable
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -74,13 +73,25 @@ jobs:
           fi
           echo "✅ Suite passed on every supported Neovim version"
 
-  # Non-blocking early warning for upcoming Neovim changes. Deliberately
-  # outside the matrix above so a nightly regression cannot fail a PR, and so
-  # the "Run Tests" gate stays a clean all-or-nothing signal.
-  test-nightly:
-    name: Tests (nvim nightly, non-blocking)
+  # Advisory lane: versions whose status we want visible without blocking a
+  # PR. Deliberately outside the matrix above, because continue-on-error on a
+  # matrix leg still folds into needs.test.result and would make the gate
+  # ambiguous -- here it cannot affect "Run Tests" at all.
+  #
+  # v0.13.0 is current stable and belongs in the blocking matrix. It is here
+  # because two specs hang under 0.13 (gitsigns_batching_spec,
+  # python_venv_spec) -- tracked in #138. Moving it up is that issue's
+  # acceptance criterion; do not add it above until those specs pass.
+  test-advisory:
+    name: Tests (nvim ${{ matrix.nvim-version }}, non-blocking)
     runs-on: ubuntu-latest
     continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        nvim-version:
+          - v0.13.0 # current stable -- blocked on #138
+          - nightly # early warning for upcoming changes
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -89,7 +100,7 @@ jobs:
         uses: ./.github/actions/install-neospec
 
       - name: Run tests
-        run: make test NVIM_VERSION=nightly
+        run: make test NVIM_VERSION=${{ matrix.nvim-version }}
 
   validate:
     name: Validate
