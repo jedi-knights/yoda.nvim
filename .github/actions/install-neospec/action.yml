@@ -4,11 +4,24 @@ description: >
   Badge workflows so the two cannot drift onto different versions — that
   divergence is what silently broke the badge job once already.
 
+inputs:
+  version:
+    description: >
+      neospec release tag to install, e.g. v0.27.0. Pinned by default so CI
+      and Badge resolve the same binary: both jobs previously resolved
+      releases/latest independently, so a neospec release landing between
+      them reintroduced the very drift this action exists to prevent. Pass
+      "latest" to opt back into dynamic resolution.
+    required: false
+    default: v0.27.0
+
 runs:
   using: composite
   steps:
     - name: Install neospec
       shell: bash
+      env:
+        NEOSPEC_VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
 
@@ -20,9 +33,13 @@ runs:
           *) echo "::error::Unsupported architecture: $ARCH"; exit 1 ;;
         esac
 
-        VERSION="$(curl -fsSL -H "Accept: application/vnd.github+json" \
-          https://api.github.com/repos/jedi-knights/neospec/releases/latest \
-          | grep '"tag_name"' | cut -d'"' -f4)"
+        if [ "$NEOSPEC_VERSION" = "latest" ]; then
+          VERSION="$(curl -fsSL -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/jedi-knights/neospec/releases/latest \
+            | grep '"tag_name"' | cut -d'"' -f4)"
+        else
+          VERSION="$NEOSPEC_VERSION"
+        fi
         if [ -z "$VERSION" ]; then
           echo "::error::Failed to resolve neospec version"
           exit 1

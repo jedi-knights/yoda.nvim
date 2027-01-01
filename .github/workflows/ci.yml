@@ -26,26 +26,75 @@ jobs:
       - name: Run lint check
         run: make lint
 
+  # One leg per supported Neovim version. neospec fetches the Neovim binary
+  # itself, so the version is just an argument -- NVIM_VERSION overrides the
+  # Makefile default (it is assigned with ?=).
+  #
+  # Version-gated code is why this matters: yoda carries branches like the
+  # vim.hl.hl_op / vim.hl.on_yank dispatch in lua/yoda/autocmds.lua, where a
+  # single-version run only ever executes one arm.
   test:
-    name: Run Tests
+    name: Tests (nvim ${{ matrix.nvim-version }})
     runs-on: ubuntu-latest
+    strategy:
+      # Report every version's result, not just the first failure -- knowing a
+      # break is floor-only or stable-only is the point of the matrix.
+      fail-fast: false
+      matrix:
+        nvim-version:
+          - v0.11.0 # declared minimum (README.md, lua/yoda/health.lua)
+          - v0.12.0 # previous single-version pin
+          - v0.13.0 # current stable
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      # neospec is the test runner and downloads its own pinned Neovim, so no
-      # separate Neovim install or plenary clone is needed. The version the
-      # suite runs against is set by NVIM_VERSION in the Makefile.
       - name: Install neospec
         uses: ./.github/actions/install-neospec
 
       - name: Run tests
-        run: make test
+        run: make test NVIM_VERSION=${{ matrix.nvim-version }}
+
+  # The ruleset on main requires a status check named exactly "Run Tests".
+  # Matrix legs report as "Tests (nvim vX.Y.Z)", so that context would never
+  # arrive again and every PR would block on a check that cannot complete.
+  # This job keeps the required name reporting and aggregates the matrix.
+  test-gate:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: always()
+    steps:
+      - name: Verify every Neovim version passed
+        run: |
+          result="${{ needs.test.result }}"
+          if [ "$result" != "success" ]; then
+            echo "::error::Test matrix did not pass (result: $result)"
+            exit 1
+          fi
+          echo "✅ Suite passed on every supported Neovim version"
+
+  # Non-blocking early warning for upcoming Neovim changes. Deliberately
+  # outside the matrix above so a nightly regression cannot fail a PR, and so
+  # the "Run Tests" gate stays a clean all-or-nothing signal.
+  test-nightly:
+    name: Tests (nvim nightly, non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Install neospec
+        uses: ./.github/actions/install-neospec
+
+      - name: Run tests
+        run: make test NVIM_VERSION=nightly
 
   validate:
     name: Validate
     runs-on: ubuntu-latest
-    needs: [lint, test]
+    needs: [lint, test-gate]
     steps:
       - name: All checks passed
         run: echo "✅ All CI checks passed!"
