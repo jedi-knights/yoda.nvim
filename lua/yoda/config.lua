@@ -96,7 +96,7 @@ end
 --- @param opts table|nil User-provided options
 --- @return table Resolved config
 function M.resolve(opts)
-  vim.validate({ opts = { opts, "table", true } })
+  vim.validate("opts", opts, "table", true)
   M._resolved = vim.tbl_deep_extend("force", vim.deepcopy(DEFAULTS), opts or {})
   return M._resolved
 end

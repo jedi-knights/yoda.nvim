@@ -333,7 +333,7 @@ return true, result
 **Actual:** Error message "adapter is nil"
 
 **Environment:**
-- Neovim 0.10.1
+- Neovim 0.11.0
 - macOS 14.6
 - Commit: abc123
 ```

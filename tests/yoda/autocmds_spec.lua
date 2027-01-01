@@ -227,14 +227,45 @@ describe("yoda.autocmds", function()
   end)
 
   describe("yank highlight", function()
+    -- The callback dispatches on whether vim.hl.hl_op exists (Neovim 0.13+)
+    -- and falls back to the deprecated vim.hl.on_yank on 0.11/0.12. These
+    -- specs set hl_op explicitly rather than inheriting it from the runner's
+    -- Neovim build, so both branches are covered on every supported version.
+    local original_on_yank, original_hl_op, original_line_count
+
     before_each(function()
+      original_on_yank = vim.hl.on_yank
+      original_hl_op = vim.hl.hl_op
+      original_line_count = vim.api.nvim_buf_line_count
       autocmds.apply()
     end)
 
-    it("highlights the yank for small buffers", function()
-      -- Arrange
+    after_each(function()
+      vim.hl.on_yank = original_on_yank
+      vim.hl.hl_op = original_hl_op
+      vim.api.nvim_buf_line_count = original_line_count
+    end)
+
+    it("uses vim.hl.hl_op for small buffers when available", function()
+      -- Arrange: simulate Neovim 0.13+, where hl_op supersedes on_yank.
+      local hl_op_spy, hl_op_data = helpers.spy()
       local on_yank_spy, on_yank_data = helpers.spy()
-      local original_on_yank = vim.hl.on_yank
+      vim.hl.hl_op = hl_op_spy
+      vim.hl.on_yank = on_yank_spy
+      local callback = get_autocmd("YodaHighlightYank", "TextYankPost").callback
+
+      -- Act
+      callback()
+
+      -- Assert: the deprecated call is not made when hl_op exists.
+      helpers.assert_called(hl_op_data, 1)
+      helpers.assert_not_called(on_yank_data)
+    end)
+
+    it("falls back to vim.hl.on_yank when hl_op is absent", function()
+      -- Arrange: simulate Neovim 0.11/0.12, which have no hl_op.
+      local on_yank_spy, on_yank_data = helpers.spy()
+      vim.hl.hl_op = nil
       vim.hl.on_yank = on_yank_spy
       local callback = get_autocmd("YodaHighlightYank", "TextYankPost").callback
 
@@ -243,16 +274,14 @@ describe("yoda.autocmds", function()
 
       -- Assert
       helpers.assert_called(on_yank_data, 1)
-
-      vim.hl.on_yank = original_on_yank
     end)
 
     it("skips highlighting for buffers with 1000+ lines", function()
       -- Arrange
+      local hl_op_spy, hl_op_data = helpers.spy()
       local on_yank_spy, on_yank_data = helpers.spy()
-      local original_on_yank = vim.hl.on_yank
+      vim.hl.hl_op = hl_op_spy
       vim.hl.on_yank = on_yank_spy
-      local original_line_count = vim.api.nvim_buf_line_count
       vim.api.nvim_buf_line_count = function()
         return 5000
       end
@@ -261,11 +290,9 @@ describe("yoda.autocmds", function()
       -- Act
       callback()
 
-      -- Assert
+      -- Assert: neither branch runs past the size guard.
+      helpers.assert_not_called(hl_op_data)
       helpers.assert_not_called(on_yank_data)
-
-      vim.hl.on_yank = original_on_yank
-      vim.api.nvim_buf_line_count = original_line_count
     end)
   end)
 
