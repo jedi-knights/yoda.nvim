@@ -36,6 +36,10 @@ jobs:
   test:
     name: Tests (nvim ${{ matrix.nvim-version }})
     runs-on: ubuntu-latest
+    # The suite takes seconds; anything near this is the 0.13-style hang in
+    # #138, and a hang must fail fast rather than sit on a runner for
+    # GitHub's 6-hour default.
+    timeout-minutes: 10
     strategy:
       # Report every version's result, not just the first failure -- knowing a
       # break is floor-only or stable-only is the point of the matrix.
@@ -86,6 +90,9 @@ jobs:
     name: Tests (nvim ${{ matrix.nvim-version }}, non-blocking)
     runs-on: ubuntu-latest
     continue-on-error: true
+    # v0.13.0 currently hangs (#138). Without this it would occupy a runner
+    # for 6 hours on every single PR.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
