@@ -86,7 +86,15 @@ function M.apply()
     desc = "Highlight yanked text briefly",
     callback = function()
       if vim.api.nvim_buf_line_count(0) < 1000 then
-        vim.hl.on_yank({ timeout = 50 })
+        -- vim.hl.on_yank() is deprecated in Neovim 0.13 in favour of
+        -- vim.hl.hl_op(), which takes the same opts table. hl_op does not
+        -- exist on 0.11/0.12, both inside the supported range, so dispatch on
+        -- what the running build provides rather than on a version check.
+        if vim.hl.hl_op then
+          vim.hl.hl_op({ timeout = 50 })
+        else
+          vim.hl.on_yank({ timeout = 50 })
+        end
       end
     end,
   })
